@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytrazers-hamiltonian"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["pytrazers>=0.1,<0.2", "numpy>=1.24"]
+
+[project.entry-points."pytrazers.raytracers"]
+hamiltonian = "pytrazers_hamiltonian:Solver"
+
+[tool.setuptools]
+py-modules = ["pytrazers_hamiltonian"]
