@@ -1,4 +1,5 @@
 """Local host simulator and dependency-free SDK tests."""
+from array import array
 import json
 import mmap
 from pathlib import Path
@@ -6,12 +7,36 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from pytrazers import EARTH_KM as R, Leg
-from pytrazers.worker import LEG, LAUNCH, XYZ, write_legs
+from pytrazers.worker import LEG, LAUNCH, XYZ, Medium, write_legs
 
 
 class WorkerTests(unittest.TestCase):
+    @unittest.skipUnless(sys.byteorder == "little", "native double wire layout")
+    def test_bulk_field_coordinates(self):
+        # A dependency-free equivalent of a contiguous (5, 3) float64 array.
+        points = memoryview(array("d", range(15))).cast("B").cast("d", shape=(5, 3))
+        scratch = bytearray(2*XYZ.size + 1)
+        medium = Medium(scratch, 1000)
+        counts = []
+
+        def respond(op, kind, count):
+            self.assertEqual((op, kind), ("sample", "field"))
+            counts.append(count)
+            for i in range(count):
+                x, y, z = XYZ.unpack_from(scratch, i*XYZ.size)
+                XYZ.pack_into(scratch, i*XYZ.size, -x, -y, -z)
+
+        with patch("pytrazers.worker.send", respond), patch(
+            "pytrazers.worker.read", lambda: {"op": "sampled", "count": counts[-1]}
+        ):
+            result = medium.field_batch(points)
+            self.assertEqual(counts, [2, 2, 1])
+            self.assertEqual(result, [tuple(-v for v in p) for p in points.tolist()])
+            self.assertEqual(medium.field_batch(iter(points.tolist())), result)
+
     def test_bad_output(self):
         for legs in [[], [Leg("bad", (R, 0, 0), (0, 1, 0))]]:
             with self.assertRaises(ValueError):

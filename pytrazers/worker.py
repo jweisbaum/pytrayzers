@@ -57,8 +57,24 @@ class Medium:
             reply = read()
             if reply.get("op") != "sampled" or reply.get("count") != count:
                 raise ValueError("Unexpected sample response")
-            for i in range(count):
-                result.append(XYZ.unpack_from(self._buf, XYZ.size * i))
+            result.extend(XYZ.iter_unpack(memoryview(self._buf)[:XYZ.size * count]))
+
+        # NumPy's contiguous (N, 3) float64 arrays already have the wire
+        # layout on little-endian hosts. Copy a whole chunk without importing
+        # NumPy or boxing each coordinate. Other iterables use pack_into below.
+        try:
+            view = memoryview(coords)
+        except TypeError:
+            view = None
+        if (view is not None and view.ndim == 2 and view.shape[1] == 3
+                and view.c_contiguous and view.format == "d" and sys.byteorder == "little"
+                and view.shape[0]):
+            data = view.cast("B")
+            for start in range(0, len(data), limit * XYZ.size):
+                chunk = data[start:start + limit * XYZ.size]
+                self._buf[:len(chunk)] = chunk
+                flush(len(chunk) // XYZ.size)
+            return result
 
         for coord in coords:
             XYZ.pack_into(self._buf, XYZ.size * n, *coord)
