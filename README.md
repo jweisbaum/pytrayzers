@@ -26,6 +26,35 @@ On Windows the interpreter is `.venv\Scripts\python.exe`. For a different enviro
 
 Each environment can have its own SDK installation and solver dependencies. Snell treats the profile above each launch as horizontally uniform. The scalar Hamiltonian example uses a fixed step and finite differences. Both omit magnetic splitting.
 
+## Check a solver during development
+
+Run the four compatibility checks with the Python interpreter you plan to use in Trayzers. From this checkout you can try the toy solver without installing anything.
+
+```sh
+python -m pytrazers.check examples/toy/pytrazers_toy.py
+```
+
+Use a local file or an installed entry point. The default factory is `Solver`. To debug one case, add `--case` and `-v`.
+
+```sh
+python -m pytrazers.check my_solver.py
+python -m pytrazers.check my_solver.py --factory MySolver --case homing -v
+python -m pytrazers.check entry:snell --case range -v
+```
+
+| Case | Calls made to your solver |
+| --- | --- |
+| `2d` | One direction in a vertical section at 10 MHz, with paths requested |
+| `3d` | One 10 MHz volume configuration with four bearings and two elevations, replayed in shuffled order |
+| `homing` | Three compact elevation probes for a 1,000 km link at 10 MHz, then one replay with paths requested |
+| `range` | The same link at 8, 10 and 12 MHz in a single worker session |
+
+Each case starts a fresh SDK worker with a synthetic atmosphere, magnetic field and soil. The checker validates registration, backend reporting, one `Leg` per launch, field types, path vertices and the binary records Trayzers reads. Paired solvers receive O and X for each initial direction. The 3D replay can detect misplaced results when the same records recur. Identical records cannot be distinguished.
+
+Trayzers owns the homing search. The checker exercises its Python call pattern and replays the nearest ground return, or the first probe if none returns. **Any valid stop can pass.** A pass says nothing about numerical accuracy, coverage or whether the receiver was reached.
+
+Failures identify the case, batch and offending field when available. Verbose mode shows launch vectors, leg data, vertex counts, sample counts and solver logs. Use `--timeout 300` to extend the default 120 seconds per case. Homing prefers `section` and falls back to `volume`. Unsupported cases are skipped. The command exits nonzero if any case fails or none can run.
+
 ## Try the examples without Trayzers
 
 [The toy solver](examples/toy/pytrazers_toy.py) reflects a ray at 250 km and returns the first ground intersection. A lower model ceiling ends the leg in escape. The mirror ignores frequency, density and magnetic field. Its geometric, group and phase lengths are equal.

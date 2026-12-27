@@ -158,7 +158,7 @@ def write_legs(buf, results, expected):
     return pos
 
 
-def run(solver, config, buf, scratch):
+def run(solver, config, buf, scratch, *, check=False):
     run = SimpleNamespace(**config)
     run.medium = Medium(scratch, run.top_km)
     if hasattr(solver, "prepare"):
@@ -177,7 +177,11 @@ def run(solver, config, buf, scratch):
         batch = Batch(launches, request["mhz"], request["step_km"],
                       request["tolerance"], request["paths"])
         start = time.perf_counter()
-        results = list(solver.trace(batch))
+        results = solver.trace(batch)
+        if check:
+            from ._contract import checked_results
+            results = checked_results(results, batch)
+        results = list(results)
         elapsed = time.perf_counter() - start
         size = write_legs(buf, results, len(launches))
         backend = getattr(solver, "used_backend", None)
@@ -193,6 +197,7 @@ def main():
     wire = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true", help="check Python return types before encoding")
     parser.add_argument("source")
     parser.add_argument("factory", nargs="?", default="Solver")
     args = parser.parse_args()
@@ -207,7 +212,7 @@ def main():
             raise ValueError("Incompatible Trayzers protocol")
         with open("legs.bin", "r+b") as legs, open("queries.bin", "r+b") as queries:
             with mmap.mmap(legs.fileno(), 0) as buf, mmap.mmap(queries.fileno(), 0) as scratch:
-                run(solver, msg, buf, scratch)
+                run(solver, msg, buf, scratch, check=args.check)
     finally:
         if hasattr(solver, "close"):
             solver.close()
