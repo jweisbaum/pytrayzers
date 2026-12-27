@@ -1,8 +1,8 @@
 """M · IONORT using the implicit cold-plasma Hamiltonian in numerical/plasma.rs."""
 import numpy as np
 
-from .plasma import Plasma, dot
-from .steps import Adams, gap
+from pytrazers.numerics.plasma import Plasma, dot
+from pytrazers.numerics.steps import Adams, gap
 
 
 class ColdPlasma(Plasma):
@@ -13,7 +13,7 @@ class ColdPlasma(Plasma):
     def error(diff):
         return np.maximum(gap(diff), abs(diff[:, 6:]).max(axis=1)/200)
 
-    def flow(self, ids, state, booker=None):
+    def flow(self, ids, state, branch=None):
         r, p = state[:, :3], state[:, 3:6]
         x, y, dx, dy = self.fields(ids, r)
         b, w = dot(y, y), dot(p, y)

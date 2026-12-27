@@ -1,8 +1,25 @@
 """P · PyRayHF spherical phase-index gradient (see LICENSE-PYRAYHF)."""
 import numpy as np
 
-from .plasma import Plasma, difference, dot, norm, unit
-from .steps import DormandPrince
+from pytrazers.numerics.plasma import Plasma, difference, dot, norm, unit
+from pytrazers.numerics.steps import RungeKutta, combine, gap
+
+
+class DormandPrince(RungeKutta):
+    """PyRayHF's RK45 pair, with group path integrated as a state variable."""
+    stages = (
+        (1/5,),
+        (3/40, 9/40),
+        (44/45, -56/15, 32/9),
+        (19372/6561, -25360/2187, 64448/6561, -212/729),
+        (9017/3168, -355/33, 46732/5247, 49/176, -5103/18656),
+    )
+    weights = (35/384, 0, 500/1113, 125/192, -2187/6784, 11/84)
+
+    def error(self, y, end, h, stages, last):
+        diff = h * combine((71/57600, 0, -71/16695, 71/1920, -17253/339200,
+                            22/525, -1/40), [*stages, last])
+        return np.maximum(gap(diff), abs(diff[:, 7])/100)
 
 
 def indices(x, y, up, sign):
@@ -41,7 +58,7 @@ class Gradient(Plasma):
     def initial_index2(self, x, y):
         return indices(x, y, unit(self.start), self.sign)[0]
 
-    def flow(self, ids, state, booker=None):
+    def flow(self, ids, state, branch=None):
         r, p = state[:, :3], state[:, 3:6]
         points = r[:, None, :] + self.offsets
         x, y = self.samples(ids, points)

@@ -1,0 +1,74 @@
+"""Example raytracer with a spherical mirror. All positions are ECEF km."""
+from math import acos, hypot, sqrt
+
+from pytrazers import EARTH_KM, Batch, Launch, Leg, SolverSpec
+
+MIRROR_KM = 250.0
+
+
+class Solver:
+    spec = SolverSpec(
+        id="org.pytrazers.$entry",
+        name=$display,
+        version="0.1.0",
+        geometries=("section", "sweep", "volume"),
+        modes=$modes,
+    )
+
+    def prepare(self, run):
+        # Called once per job. The worker can reuse this medium across frequencies.
+        self.medium = run.medium
+        self.geometry = run.geometry
+
+    def trace(self, batch: Batch):
+        # Return exactly one Leg for each launch, preserving input order.
+        for shot in batch.launches:
+            yield self.trace_leg(shot, batch)
+
+    def trace_leg(self, shot: Launch, batch: Batch) -> Leg:
+        """Replace this mirror with your propagation model for one hop."""
+        # Your model can use batch.mhz, shot.mode, self.medium.ne(position)
+        # and self.medium.field(position). Trayzers handles ground reflections.
+        start, direction = shot.start, shot.direction
+        radius = EARTH_KM + min(MIRROR_KM, self.medium.top_km)
+        if hypot(*start) >= radius:
+            return Leg("unsupported", start, direction)
+
+        # Intersect the outward ray with the mirror or the model ceiling.
+        along = dot(start, direction)
+        impact_sq = dot(start, start) - along**2
+        distance = sqrt(radius**2 - impact_sq) - along
+        apex = advance(start, direction, distance)
+        end = apex
+        if self.medium.top_km <= MIRROR_KM:
+            stop = "escape"
+        elif impact_sq > EARTH_KM**2:
+            stop = "limit"  # The reflected ray would miss the Earth.
+        else:
+            normal = tuple(x / radius for x in apex)
+            direction = advance(direction, normal, -2 * dot(direction, normal))
+            down = -dot(apex, direction) - sqrt(EARTH_KM**2 - impact_sq)
+            end = advance(apex, direction, down)
+            distance += down
+            stop = "ground"
+
+        cosine = dot(start, end) / (hypot(*start) * hypot(*end))
+        return Leg(
+            stop=stop,
+            end=end,
+            direction=direction,  # Forward unit vector at the end of this leg.
+            length_km=distance,
+            group_km=distance,
+            phase_km=distance,
+            range_km=EARTH_KM * acos(max(-1.0, min(1.0, cosine))),
+            apex=apex,
+            path=[apex] if batch.paths else [],
+        )
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def advance(point, direction, distance):
+    return tuple(x + distance * d for x, d in zip(point, direction))

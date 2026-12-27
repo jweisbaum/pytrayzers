@@ -1,5 +1,21 @@
 __pycache__/
+.DS_Store
 *.egg-info/
 build/
 dist/
 .venv*/
+
+# Keep the separately distributed PHaRLAP toolbox out of the checkout.
+*.mex*
+*.a
+*.lib
+*.dylib
+*.so
+*.dll
+mex/
+lib/maci/
+lib/maca/
+lib/linux/
+lib/win/
+[Pp][Hh][Aa][Rr][Ll][Aa][Pp]*.zip
+[Pp][Hh][Aa][Rr][Ll][Aa][Pp]_*/

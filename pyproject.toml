@@ -11,4 +11,7 @@ readme = "README.md"
 dependencies = []
 
 [tool.setuptools]
-packages = ["pytrazers"]
+packages = ["pytrazers", "pytrazers.numerics"]
+
+[tool.setuptools.package-data]
+pytrazers = ["templates/*.tmpl"]

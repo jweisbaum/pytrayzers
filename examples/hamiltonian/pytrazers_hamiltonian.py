@@ -15,6 +15,8 @@ class Solver:
         self.spatial = run.geometry == "volume"
 
     def trace(self, batch):
+        if not batch.launches:
+            return []
         import numpy as np
         norm = lambda x: np.linalg.norm(x, axis=1)
         unit = lambda x: x / np.maximum(norm(x), 1e-14)[:, None]
@@ -64,10 +66,14 @@ class Solver:
             returned = radius <= R
             escaped = radius >= R+self.medium.top_km
             scale = np.ones(len(idx))
-            if np.any(returned):
-                start_r = norm(pos[returned])
-                scale[returned] = (start_r-R) / np.maximum(start_r-radius[returned], 1e-14)
-                end[returned] = R*unit(pos[returned]+(end[returned]-pos[returned])*scale[returned,None])
+            boundary = returned | escaped
+            if np.any(boundary):
+                start_r = norm(pos[boundary])
+                bound = np.where(returned[boundary], R, R+self.medium.top_km)
+                fraction = abs(start_r-bound) / np.maximum(abs(start_r-radius[boundary]), 1e-14)
+                scale[boundary] = np.clip(fraction, 0., 1.)
+                hit = pos[boundary] + (end[boundary]-pos[boundary])*scale[boundary, None]
+                end[boundary] = bound[:, None]*unit(hit)
             p[idx] = mom + dp*scale[:, None]
             x[idx] = end
             higher = norm(end) > norm(apex[idx])
@@ -91,4 +97,10 @@ class Solver:
         for i in idx:
             result[i] = Leg("limit", x[i], unit(p[i:i+1])[0],
                             *totals[i], path[i], apex[i])
+        # Stay within Trayzers' shared path buffer for long fan and map legs.
+        for ray in result:
+            if len(ray.path) > 1024:
+                keep = set(np.linspace(0, len(ray.path)-1, 1023, dtype=int))
+                keep.add(norm(np.asarray(ray.path)).argmax())
+                ray.path = [ray.path[i] for i in sorted(keep)]
         return result

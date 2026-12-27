@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytrazers-ionotrace"
+version = "0.1.0"
+description = "IonoTrace OT 75-76 ray tracing"
+requires-python = ">=3.10"
+dependencies = ["pytrazers>=0.1,<0.2", "numpy>=1.24"]
+license-files = ["LICENSE-IONOTRACE"]
+
+[project.entry-points."pytrazers.raytracers"]
+ionotrace = "pytrazers_ionotrace:Solver"
+
+[tool.setuptools]
+packages = ["pytrazers_ionotrace"]

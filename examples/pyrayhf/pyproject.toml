@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytrazers-pyrayhf"
+version = "0.1.0"
+description = "PyRayHF phase-index gradient ray tracing"
+requires-python = ">=3.10"
+dependencies = ["pytrazers>=0.1,<0.2", "numpy>=1.24"]
+license-files = ["LICENSE-PYRAYHF"]
+
+[project.entry-points."pytrazers.raytracers"]
+pyrayhf = "pytrazers_pyrayhf:Solver"
+
+[tool.setuptools]
+packages = ["pytrazers_pyrayhf"]

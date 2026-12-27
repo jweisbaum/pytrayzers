@@ -2,44 +2,89 @@
 
 Write an ionospheric raytracer in a Python environment you control and run it in [Trayzers](https://github.com/jweisbaum/trayzers). The repository is named **pytrayzers**. The package, import and worker are **pytrazers**.
 
-The SDK runs on Python 3.10+ and has no third-party runtime dependencies. Trayzers launches your chosen interpreter for each job. Your solver integrates batches of ray legs. Trayzers supplies the atmosphere, ground data and launch directions, handles reflections and homing, and draws and benchmarks the results.
+The SDK runs on Python 3.10+ and uses only the standard library. Trayzers launches your chosen interpreter for each job. Your solver returns one ray leg per launch in a batch. Trayzers supplies the atmosphere, ground data and launch directions, handles further hops and homing, scores arrivals and builds the map rasters.
+
+[Install](#install) · [Create a raytracer](#create-a-new-example) · [Test a solver](#check-a-solver-during-development) · [PHaRLAP and MEX files](#native-pharlap-and-mex-files) · [Connect to Trayzers](#connect-to-trayzers) · [Run the test suite](#verify)
 
 ## Install
 
-Use an existing environment or create one. Run these commands from a checkout of this repository. The examples are separate packages.
+Create a virtual environment, install the SDK and run the four compatibility checks on the toy solver. This first check uses the local file and needs no example package or running Trayzers app.
 
 ```sh
 git clone https://github.com/jweisbaum/pytrayzers.git
 cd pytrayzers
 python3 -m venv .venv
 .venv/bin/python -m pip install -e .
+.venv/bin/python -m pytrazers.check examples/toy/pytrazers_toy.py
 ```
 
-On Windows the interpreter is `.venv\Scripts\python.exe`. For a different environment use the path reported by `python -c "import sys; print(sys.executable)"` there.
+Expect `4 passed, 0 failed, 0 skipped`. Run the remaining commands from the repository root. On Windows, use `.venv\Scripts\python.exe` in place of `.venv/bin/python`. In an activated environment, `python` works throughout.
+
+### Install individual examples
+
+Each example is an independent package. Install just the ones you need. The five NumPy reference implementations now share [`pytrazers.numerics`](pytrazers/numerics/) in the SDK.
+
+**Upgrading from the old `examples/reference` bundle?** Remove the old distribution with `.venv/bin/python -m pip uninstall pytrazers-reference`, reinstall the SDK with `.venv/bin/python -m pip install -e .`, then install your examples below. This avoids duplicate entry points. Existing Trayzers source names still work.
 
 | Optional installation | Trayzers source | Use |
 | --- | --- | --- |
 | `.venv/bin/python -m pip install -e examples/toy` | `entry:toy` | Two straight segments and a spherical mirror. Standard library |
-| `.venv/bin/python -m pip install -e examples/snell` | `entry:snell` | Scalar spherical Snell quadrature. Standard library. Great-circle sections and 2.5D maps |
+| `.venv/bin/python -m pip install -e examples/snell` | `entry:snell` | Scalar spherical quadrature in planes and vector Snell refraction in 3D. Standard library |
 | `.venv/bin/python -m pip install -e examples/hamiltonian` | `entry:hamiltonian` | Scalar midpoint Hamiltonian integration with NumPy. Supports sections, 2.5D and 3D gradients |
-| `.venv/bin/python -m pip install -e examples/reference` | See below | PHaRLAP-like, PyRayHF, AU-Ray, IONORT and IonoTrace with NumPy |
+| `.venv/bin/python -m pip install -e examples/pharlap-like` | `entry:pharlap-like`, `entry:pharlap-like-3d` | PHaRLAP-like scalar and O/X rays with NumPy |
+| `.venv/bin/python -m pip install -e examples/pyrayhf` | `entry:pyrayhf` | PyRayHF phase-index gradient with NumPy |
+| `.venv/bin/python -m pip install -e examples/au-ray` | `entry:au-ray` | AU-Ray Appleton–Hartree and Booker equations with NumPy |
+| `.venv/bin/python -m pip install -e examples/ionort` | `entry:ionort` | IONORT cold-plasma Hamiltonian with NumPy |
+| `.venv/bin/python -m pip install -e examples/ionotrace` | `entry:ionotrace` | IonoTrace OT 75-76 with NumPy |
+| `.venv/bin/python -m pip install -e examples/pharlap-matlab` | `entry:pharlap-matlab`, `entry:pharlap-matlab-3d` | Native PHaRLAP scalar and O/X rays. Requires NumPy and a [one-time local build](#native-pharlap-and-mex-files) |
 
-Each environment can have its own SDK installation and solver dependencies. Snell treats the profile above each launch as horizontally uniform. The scalar Hamiltonian example uses a fixed step and finite differences. Both omit magnetic splitting.
+In sections and sweeps Snell assumes a horizontally uniform profile above each launch. In volumes it samples the local refractive-index gradient at each step. The scalar Hamiltonian example uses a fixed step and finite differences. It interpolates crossings at both ground and the model ceiling. Both solvers omit magnetic splitting and keep the apex when reducing plotted paths to 1,024 vertices.
+
+## Create a new example
+
+From the repository root, run the guided setup with the interpreter you plan to use in Trayzers.
+
+```sh
+.venv/bin/python -m pytrazers.new
+```
+
+Enter a display name such as **Sky Path**. Press Enter to accept the suggested short name `sky-path`, scalar propagation and the `examples` parent directory. Review the file list and confirm. The command leaves existing directories untouched and runs all four compatibility checks on the new file.
+
+| Generated file | What to edit |
+| --- | --- |
+| `examples/sky-path/pytrazers_sky_path.py` | Start with `MIRROR_KM`, then replace `Solver.trace_leg` with your equations. |
+| `examples/sky-path/pyproject.toml` | Add dependencies for your solver. The `entry:sky-path` registration is already defined. |
+| `examples/sky-path/README.md` | Follow the local testing and Trayzers setup instructions. |
+
+The starter reflects rays from a 250 km spherical mirror and supports sections, 2.5D maps and 3D volumes. Choose `ox` to receive paired O/X launches. Both modes follow the same path until you implement mode-specific physics.
+
+For a scripted setup, supply a short name to skip prompts. Start with a lowercase letter and use lowercase letters, digits and single hyphens. The optional `--output` names the parent directory. This command creates a separate O/X example.
+
+```sh
+.venv/bin/python -m pytrazers.new sky-pair --name "Sky Pair" --modes ox --output examples
+```
+
+The wizard creates files and runs checks. Installation is optional. Select the generated file directly in Trayzers with factory `Solver`, or install and test the entry point for the guided example.
+
+```sh
+.venv/bin/python -m pip install -e examples/sky-path
+.venv/bin/python -m pytrazers.check entry:sky-path
+```
 
 ## Check a solver during development
 
-Run the four compatibility checks with the Python interpreter you plan to use in Trayzers. From this checkout you can try the toy solver without installing anything.
+Run `python -m pytrazers.check` with a local file or an installed entry point in the environment you plan to use in Trayzers. For the generated solver, run all four checks or inspect one case with `--case` and `-v`.
 
 ```sh
-python -m pytrazers.check examples/toy/pytrazers_toy.py
+.venv/bin/python -m pytrazers.check examples/sky-path/pytrazers_sky_path.py
+.venv/bin/python -m pytrazers.check examples/sky-path/pytrazers_sky_path.py --case homing -v
 ```
 
-Use a local file or an installed entry point. The default factory is `Solver`. To debug one case, add `--case` and `-v`.
+The default local factory is `Solver`. Use `--factory` for a different class or function. For a package, use its installed `entry:` name.
 
 ```sh
-python -m pytrazers.check my_solver.py
-python -m pytrazers.check my_solver.py --factory MySolver --case homing -v
-python -m pytrazers.check entry:snell --case range -v
+.venv/bin/python -m pytrazers.check my_solver.py --factory MySolver --case 2d -v
+.venv/bin/python -m pytrazers.check entry:snell --case range -v
 ```
 
 | Case | Calls made to your solver |
@@ -55,6 +100,38 @@ Trayzers owns the homing search. The checker exercises its Python call pattern a
 
 Failures identify the case, batch and offending field when available. Verbose mode shows launch vectors, leg data, vertex counts, sample counts and solver logs. Use `--timeout 300` to extend the default 120 seconds per case. Homing prefers `section` and falls back to `volume`. Unsupported cases are skipped. The command exits nonzero if any case fails or none can run.
 
+## Native PHaRLAP and MEX files
+
+Use `examples/pharlap-matlab` for the native **PHaRLAP 4.7.4** routines. If you want the independent NumPy implementation, install `examples/pharlap-like` instead. It needs no toolbox.
+
+1. Obtain your own copy of the [PHaRLAP toolbox](https://www.dst.defence.gov.au/partner-with-us/access-our-technology). Extract the complete archive outside the repository. Set `PHARLAP_HOME` to the directory containing `mex/`, `src/` and `lib/`.
+2. **Leave the MEX files in `$PHARLAP_HOME/mex/`.** MATLAB uses those files. The Python worker loads a local C bridge built from two headers in `src/C/` and the `libpropagation.a` and `libmaths.a` archives in `lib/<platform>/`. A set of `.mex*` files alone cannot build the Python example. See [MEX file placement and MATLAB setup](examples/pharlap-matlab/README.md#mex-files-for-matlab) for filenames and optional MATLAB commands.
+3. Install GCC with `gfortran` and OpenMP for your Python architecture. The bridge supports Intel and Apple silicon Macs and x86-64 Linux, including WSL. Follow the [platform instructions](examples/pharlap-matlab/README.md#install-the-binaries).
+
+If you extracted the toolbox to `$HOME/opt/pharlap_4.7.4`, run the following from the repository root. Adjust the first line for your installation.
+
+```sh
+export PHARLAP_HOME="$HOME/opt/pharlap_4.7.4"
+.venv/bin/python -m pip install -e examples/pharlap-matlab
+.venv/bin/python -m pytrazers_pharlap_matlab.build "$PHARLAP_HOME"
+.venv/bin/python -m pytrazers.check entry:pharlap-matlab
+.venv/bin/python -m pytrazers.check entry:pharlap-matlab-3d
+```
+
+The build prints the library path under `~/.local/lib/pytrazers/`. Both entries use that library. Choose `entry:pharlap-matlab` for scalar propagation or `entry:pharlap-matlab-3d` for paired O/X rays. The worker runs without MATLAB or MATLAB Engine. Keep the toolbox, MEX files and linked library outside Git.
+
+## Benchmark support
+
+Every example accepts `section`, `sweep` and `volume` jobs. Select **CPU** or **Auto** in Trayzers. After upgrading an existing example, check and save its registration again so Trayzers sees its current geometry support.
+
+| Trayzers benchmark | Worker geometry |
+| --- | --- |
+| 3D single frequency | `volume` |
+| 3D frequency sweep | `volume` at successive frequencies |
+| 2D ray fan, homing solver, homing ranges | `section` for **Great-circle only**, `volume` for **Either** or off-great-circle searches |
+
+The `sweep` geometry is for 2.5D coverage maps with independent vertical planes. A homing search can finish without a return if no launch in the selected frequency and elevation range reaches the receiver.
+
 ## Try the examples without Trayzers
 
 [The toy solver](examples/toy/pytrazers_toy.py) reflects a ray at 250 km and returns the first ground intersection. A lower model ceiling ends the leg in escape. The mirror ignores frequency, density and magnetic field. Its geometric, group and phase lengths are equal.
@@ -62,32 +139,33 @@ Failures identify the case, batch and offending field when available. Verbose mo
 After installing the SDK, run these commands from the repository root.
 
 ```sh
-.venv/bin/python -m pip install -e examples/toy -e examples/reference
+.venv/bin/python -m pip install -e examples/toy -e examples/pharlap-like -e examples/ionotrace
 .venv/bin/python examples/fan.py toy
-.venv/bin/python examples/fan.py pharlap-like
+.venv/bin/python examples/fan.py pharlap-like --geometry section
+.venv/bin/python examples/fan.py pharlap-like-3d --geometry volume
 .venv/bin/python examples/fan.py ionotrace --mhz 10
 ```
 
-[The fan](examples/fan.py) launches east from the equator at four elevations. It uses a synthetic Chapman layer and a tilted magnetic field. Pass any installed example's name without `entry:`. At 10 MHz and 20° elevation, IonoTrace returns the ordinary ray at about 1,182 km and the extraordinary ray at about 1,176 km. The toy returns one ray at about 1,175 km.
+[The fan](examples/fan.py) launches east from the equator at four elevations. It uses a synthetic Chapman layer and a tilted magnetic field. Pass any installed example's name without `entry:`. The examples default to `volume` here. At 10 MHz and 20° elevation, IonoTrace returns the ordinary ray at about 1,182 km and the extraordinary ray at about 1,176 km. The toy returns one ray at about 1,175 km.
 
 ### Reference examples
 
-One optional distribution installs the following CPU solvers. The equations and integration methods follow [trayzerses_raytracers at fd5260a](https://github.com/jweisbaum/trayzerses_raytracers/tree/fd5260a32fa74e5806b2662c1f1e87f0fef9a12e). The Python code runs independently of the Rust checkout.
+Each of these five CPU examples installs independently with the SDK and NumPy. The equations and integration methods follow [trayzerses_raytracers at fd5260a](https://github.com/jweisbaum/trayzerses_raytracers/tree/fd5260a32fa74e5806b2662c1f1e87f0fef9a12e). The Python code runs independently of the Rust checkout.
 
 | Trayzers source | Model | Integration |
 | --- | --- | --- |
-| `entry:pharlap-like` | [K · PHaRLAP-like](examples/reference/pytrazers_reference/pharlap_like.py) scalar Coleman sections and sweeps | Bogacki–Shampine 5(4) |
-| `entry:pharlap-like-3d` | [K · PHaRLAP-like](examples/reference/pytrazers_reference/pharlap_like.py) Haselgrove O/X volumes | Bogacki–Shampine 5(4) |
-| `entry:pyrayhf` | [P · PyRayHF](examples/reference/pytrazers_reference/pyrayhf.py) phase-index gradient using the angle between the field and local vertical | Dormand–Prince RK45 |
-| `entry:au-ray` | [L · AU-Ray](examples/reference/pytrazers_reference/auray.py) Appleton–Hartree, switching to Booker above X = (fp/f)² = 0.1 in a magnetic field | Cash–Karp 5(4) |
-| `entry:ionort` | [M · IONORT](examples/reference/pytrazers_reference/ionort.py) implicit cold-plasma Hamiltonian | RK4 startup, Adams predictor–corrector |
-| `entry:ionotrace` | [N · IonoTrace](examples/reference/pytrazers_reference/ionotrace.py) OT 75-76 with analytic index derivatives | RK4 startup, Adams predictor–corrector |
+| `entry:pharlap-like` | [K · PHaRLAP-like](examples/pharlap-like/pytrazers_pharlap_like/model.py) scalar Coleman sections and sweeps, scalar Haselgrove volumes | Bogacki–Shampine 5(4) |
+| `entry:pharlap-like-3d` | [K · PHaRLAP-like](examples/pharlap-like/pytrazers_pharlap_like/model.py) Haselgrove O/X rays in all geometries | Bogacki–Shampine 5(4) |
+| `entry:pyrayhf` | [P · PyRayHF](examples/pyrayhf/pytrazers_pyrayhf/model.py) phase-index gradient using the angle between the field and local vertical | Dormand–Prince RK45 |
+| `entry:au-ray` | [L · AU-Ray](examples/au-ray/pytrazers_au_ray/model.py) Appleton–Hartree, switching to Booker above X = (fp/f)² = 0.1 in a magnetic field | Cash–Karp 5(4) |
+| `entry:ionort` | [M · IONORT](examples/ionort/pytrazers_ionort/model.py) implicit cold-plasma Hamiltonian | RK4 startup, Adams predictor–corrector |
+| `entry:ionotrace` | [N · IonoTrace](examples/ionotrace/pytrazers_ionotrace/model.py) OT 75-76 with analytic index derivatives | RK4 startup, Adams predictor–corrector |
 
 Trayzers fixes the mode set at registration, so PHaRLAP-like has separate scalar and O/X entries. The other four trace both modes in all three geometries. Sections and sweeps constrain motion to the launch plane. Volumes allow lateral bending. With zero field both modes reduce to the scalar equations.
 
-The [integrators](examples/reference/pytrazers_reference/steps.py) advance live rays in batches with independent step sizes. [Event handling](examples/reference/pytrazers_reference/rays.py) interpolates turns and boundary crossings, including when path storage is off. NumPy keeps the work on the CPU alongside the worker's synchronous field queries. The active batch can change size at every step. No JAX installation or GPU is required.
+Each package defines its own equations and selects an integration method. The SDK's optional `pytrazers.numerics` module provides [field sampling](pytrazers/numerics/plasma.py) and [integration routines](pytrazers/numerics/steps.py) that advance live rays in batches with independent step sizes. [Event handling](pytrazers/numerics/rays.py) interpolates turns and boundary crossings, including when path storage is off. NumPy keeps the work on the CPU alongside the worker's synchronous field queries. The active batch can change size at every step. No JAX installation or GPU is required.
 
-These are educational implementations. Protocol 1 supplies no collision profile, so the examples use collisionless propagation and leave absorption and reflections to Trayzers. O/X modes continue independently, including at AU-Ray ground bounces. The step controllers, sample spacing and path thinning can differ from the Rust implementations. Check convergence before relying on predictions. Upstream credits are in the [PyRayHF](examples/reference/LICENSE-PYRAYHF) and [IonoTrace](examples/reference/LICENSE-IONOTRACE) notices.
+These are educational implementations. Protocol 1 supplies no collision profile, so the examples use collisionless propagation and leave absorption and reflections to Trayzers. O/X modes continue independently, including at AU-Ray ground bounces. The step controllers, sample spacing and path thinning can differ from the Rust implementations. Check convergence before relying on predictions. Upstream credits are in the [PyRayHF](examples/pyrayhf/LICENSE-PYRAYHF) and [IonoTrace](examples/ionotrace/LICENSE-IONOTRACE) notices.
 
 ## Connect to Trayzers
 
@@ -154,4 +232,21 @@ Install it with the chosen interpreter's `-m pip install -e .`, then enter `entr
 
 ## Verify
 
-After installing the SDK, run `python -m unittest discover -s tests -v` in that environment. Optional example tests run for the installed packages. The [reference tests](tests/test_reference.py) compare range, apex, geometric, group and phase lengths and cross-plane displacement against a frozen Rust run. The [app integration fixture](https://github.com/jweisbaum/trayzers/blob/main/tests/python_solver.py) exercises a local file, O/X paths, earth and soil lookups and saved benchmark results.
+Use [`pytrazers.check`](#check-a-solver-during-development) for a single solver. To test the SDK, wizard, checker and installed examples, run the repository suite after installing the SDK.
+
+```sh
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Optional example tests skip missing packages. To include every example, install all nine packages and rerun the suite. For native PHaRLAP coverage, also complete the [local build](#native-pharlap-and-mex-files).
+
+```sh
+.venv/bin/python -m pip install -e examples/toy -e examples/snell -e examples/hamiltonian \
+    -e examples/pharlap-like -e examples/pyrayhf -e examples/au-ray \
+    -e examples/ionort -e examples/ionotrace -e examples/pharlap-matlab
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+The [example tests](tests/test_examples.py) check the registered geometries, repeated frequencies and both compact and plotted paths. Tests that call [native PHaRLAP](tests/test_pharlap_matlab.py) require the [local build](examples/pharlap-matlab/README.md) and skip when it is absent.
+
+For each installed NumPy reference solver, the [reference tests](tests/test_reference.py) compare range, apex, geometric, group and phase lengths and cross-plane displacement against a frozen Rust run. The [app integration fixture](https://github.com/jweisbaum/trayzers/blob/main/tests/python_solver.py) exercises a local file, O/X paths, earth and soil lookups and saved benchmark results.

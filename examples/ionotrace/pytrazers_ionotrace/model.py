@@ -1,8 +1,8 @@
 """N · IonoTrace OT 75-76, zero-collision AHWFWC (see LICENSE-IONOTRACE)."""
 import numpy as np
 
-from .plasma import Plasma, dot
-from .steps import Adams, gap
+from pytrazers.numerics.plasma import Plasma, dot
+from pytrazers.numerics.steps import Adams, gap
 
 
 class OT7576(Plasma):
@@ -11,7 +11,7 @@ class OT7576(Plasma):
     max_step = 20.
     residual_scale = 8.
 
-    def flow(self, ids, state, booker=None):
+    def flow(self, ids, state, branch=None):
         r, p = state[:, :3], state[:, 3:6]
         x, y, dx, dy = self.fields(ids, r)
         b, t, w = dot(y, y), dot(p, p), dot(p, y)

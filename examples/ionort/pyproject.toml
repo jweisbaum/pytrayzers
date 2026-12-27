@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytrazers-ionort"
+version = "0.1.0"
+description = "IONORT cold-plasma Hamiltonian ray tracing"
+requires-python = ">=3.10"
+dependencies = ["pytrazers>=0.1,<0.2", "numpy>=1.24"]
+
+[project.entry-points."pytrazers.raytracers"]
+ionort = "pytrazers_ionort:Solver"
+
+[tool.setuptools]
+packages = ["pytrazers_ionort"]

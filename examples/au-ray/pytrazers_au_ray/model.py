@@ -1,8 +1,28 @@
 """L · AU-Ray, following the zero-collision equations in src/auray.rs."""
 import numpy as np
 
-from .plasma import Plasma, dot
-from .steps import CashKarp
+from pytrazers.numerics.plasma import Plasma, dot, norm
+from pytrazers.numerics.steps import RungeKutta, combine
+
+
+class CashKarp(RungeKutta):
+    """AU-Ray 5(4). The SI error scales are converted to km and ck/omega."""
+    stages = (
+        (1/5,),
+        (3/40, 9/40),
+        (3/10, -9/10, 6/5),
+        (-11/54, 5/2, -70/27, 35/27),
+        (1631/55296, 175/512, 575/13824, 44275/110592, 253/4096),
+    )
+    weights = (37/378, 0, 250/621, 125/594, 0, 512/1771)
+
+    def error(self, y, end, h, stages, last):
+        lower = y + h * combine((2825/27648, 0, 18575/48384, 13525/55296,
+                                 277/14336, 1/4), stages)
+        scale = np.maximum(abs(y[:, :6]), abs(end[:, :6]))
+        scale[:, :3] += .001
+        scale[:, 3:] += 299.792458 / (2*np.pi*self.model.batch.mhz)
+        return norm((end[:, :6] - lower[:, :6]) / scale) / np.sqrt(6)
 
 
 def appleton(t, b, w, x, sign):
@@ -51,4 +71,4 @@ class Booker(Plasma):
         force = dx*hx[:, None] + dot(dy, hy[:, None, :])
         v = np.where(magnetic[:, None], hp/den[:, None], p)
         a = np.where(magnetic[:, None], -force/den[:, None], -.5*dx)
-        return self.motion(ids, r, p, v, a, booker=use_booker)
+        return self.motion(ids, r, p, v, a, branch=use_booker)

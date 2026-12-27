@@ -26,11 +26,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name", nargs="?", default="toy", help="installed entry point")
     parser.add_argument("--mhz", type=float, default=10.)
+    parser.add_argument("--geometry", choices=("section", "sweep", "volume"))
     args = parser.parse_args()
     if not 0 < args.mhz <= 70:
         parser.error("choose a positive frequency up to 70 MHz")
     solver, _ = load("entry:" + args.name, None)
-    geometry = "volume" if "volume" in solver.spec.geometries else "section"
+    geometry = args.geometry or ("volume" if "volume" in solver.spec.geometries else "section")
+    if geometry not in solver.spec.geometries:
+        parser.error(f"{args.name} does not support {geometry}")
     solver.prepare(SimpleNamespace(medium=Chapman(), geometry=geometry))
     elevations = (10, 20, 35, 60)
     launches = []
@@ -43,7 +46,7 @@ def main():
     print("Elev.    Mode    Stop       Range km    Apex km    Group km")
     for i, (shot, leg) in enumerate(zip(launches, solver.trace(batch), strict=True)):
         elevation = elevations[i // len(solver.spec.modes)]
-        apex = hypot(*(leg.apex or leg.end)) - R
+        apex = hypot(*(leg.apex if leg.apex is not None else leg.end)) - R
         print(f"{elevation:4}°  {shot.mode:>6}    {leg.stop:9} {leg.range_km:9.2f}"
               f"  {apex:9.2f}  {leg.group_km:10.2f}")
 

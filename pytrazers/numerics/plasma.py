@@ -2,8 +2,7 @@
 
 Arrays have one row per active launch. X = (fp/f)^2, Y = gyrofrequency
 vector / f, p = ck/omega. The state is [r(3), p(3), length, group, phase,
-surface range] in km, except that p is dimensionless. Coleman stores radial
-momentum alone in column 3.
+surface range] in km, except that p is dimensionless.
 """
 from typing import NamedTuple
 
@@ -30,9 +29,11 @@ def difference(samples, dx):
 
 
 class Flow(NamedTuple):
+    """State derivatives, constraint residual and branch to hold during a trial."""
+
     rate: np.ndarray
     residual: np.ndarray | float = 0.
-    booker: np.ndarray | bool = False
+    branch: np.ndarray | bool = False
 
 
 class Plasma:
@@ -117,7 +118,7 @@ class Plasma:
         x, y = self.samples(ids, r[:, None, :] + self.offsets)
         return x[:, 0], y[:, 0], difference(x, self.dx), difference(y, self.dx)
 
-    def motion(self, ids, r, p, v, a, *, group=1., phase=None, residual=0., booker=False):
+    def motion(self, ids, r, p, v, a, *, group=1., phase=None, residual=0., branch=False):
         if self.normal is not None:
             normal = self.normal[ids]
             v = v - normal * dot(v, normal)[:, None]
@@ -128,4 +129,4 @@ class Plasma:
         rate[:, 7] = group
         rate[:, 8] = dot(p, v) if phase is None else phase
         rate[:, 9] = R * norm(np.cross(r, v)) / dot(r, r)
-        return Flow(rate, residual, booker)
+        return Flow(rate, residual, branch)

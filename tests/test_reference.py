@@ -1,6 +1,6 @@
-"""The toy also works as a local file. Install examples/reference for K–P tests."""
+"""Exercise the toy as a local file and each installed reference example."""
 import math
-from importlib.util import find_spec
+from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -73,10 +73,44 @@ REFERENCE = {
 }
 
 
-@unittest.skipUnless(find_spec("pytrazers_reference"), "install examples/reference")
+def installed_examples():
+    for name in REFERENCE:
+        try:
+            yield name, distribution("pytrazers-" + name.removesuffix("-3d"))
+        except PackageNotFoundError:
+            continue
+
+
+INSTALLED = dict(installed_examples())
+
+
+@unittest.skipUnless(INSTALLED, "install a reference example")
 class ReferenceTests(unittest.TestCase):
+    def test_entry_points(self):
+        for name, package in INSTALLED.items():
+            with self.subTest(name=name):
+                entries = package.entry_points.select(group="pytrazers.raytracers")
+                self.assertIn(name, entries.names)
+                solver, _ = load("entry:"+name, None)
+                self.assertEqual(solver.spec.id, "org.pytrazers." + name)
+
+    @unittest.skipUnless("pharlap-like" in INSTALLED, "install examples/pharlap-like")
+    def test_pharlap_like_other_geometries(self):
+        scalar, _ = load("entry:pharlap-like", None)
+        ray, = run(scalar, Chapman(), "volume", [launch()])
+        self.assertEqual(ray.stop, "ground")
+        self.assertLess(ray.end[2], -.5)
+        magnetic, _ = load("entry:pharlap-like-3d", None)
+        for geometry in ("section", "sweep"):
+            a, b = run(magnetic, Chapman(), geometry, [launch("O"), launch("X")])
+            self.assertGreater(a.range_km, b.range_km)
+            for ray in (a, b):
+                self.assertEqual(ray.stop, "ground")
+                self.assertAlmostEqual(ray.end[2], 0.)
+                self.assertAlmostEqual(ray.direction[2], 0.)
+
     def test_rust_fixtures(self):
-        for name, expected in REFERENCE.items():
+        for name in INSTALLED:
             with self.subTest(name=name):
                 solver, _ = load("entry:"+name, None)
                 modes = ("scalar",) if name == "pharlap-like" else ("O", "X")
@@ -87,7 +121,7 @@ class ReferenceTests(unittest.TestCase):
                 legs = run(solver, Chapman(), geometry, shots)
                 buf = bytearray(len(shots) * (LEG.size + XYZ.size*1024))
                 write_legs(buf, legs, len(shots))
-                for ray, values in zip(legs, expected, strict=True):
+                for ray, values in zip(legs, REFERENCE[name], strict=True):
                     self.assertEqual(ray.stop, "ground")
                     self.assertAlmostEqual(math.hypot(*ray.end), R)
                     self.assertAlmostEqual(math.hypot(*ray.direction), 1.)
@@ -108,7 +142,7 @@ class ReferenceTests(unittest.TestCase):
                 return [math.nan if p[1] > 5 else 1e14 if p[0] < 0 else 0.
                         for p in points]
 
-        for name in REFERENCE:
+        for name in INSTALLED:
             with self.subTest(name=name):
                 solver, _ = load("entry:"+name, None)
                 mode = solver.spec.modes[0]
@@ -131,7 +165,7 @@ class ReferenceTests(unittest.TestCase):
             def field_batch(self, points):
                 return [(0., 0., 0.)]*len(points)
 
-        for name in REFERENCE:
+        for name in INSTALLED:
             with self.subTest(name=name):
                 solver, _ = load("entry:"+name, None)
                 shots = [Launch((R+1, 0., 0.), (1., 0., 0.), mode, 1)
@@ -145,6 +179,7 @@ class ReferenceTests(unittest.TestCase):
                     self.assertAlmostEqual(ray.group_km * ray.phase_km, 34**2, places=6)
                     self.assertEqual(ray.group_km, legs[0].group_km)
 
+    @unittest.skipUnless("pharlap-like" in INSTALLED, "install examples/pharlap-like")
     def test_unequal_planes_in_one_sweep(self):
         # Rotate the launch plane so that its normal lies on the x axis.
         class Radial(Chapman):

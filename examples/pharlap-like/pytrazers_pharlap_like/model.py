@@ -1,10 +1,34 @@
-"""K · Coleman sections and Haselgrove volumes (src/pharlap in the reference)."""
+"""K · PHaRLAP-like Coleman and Haselgrove equations (src/pharlap)."""
 import numpy as np
 
 from pytrazers import EARTH_KM as R
+from pytrazers.numerics.plasma import Flow, Plasma, dot, norm, unit
+from pytrazers.numerics.steps import RungeKutta, combine
 
-from .plasma import Flow, Plasma, dot, norm, unit
-from .steps import BogackiShampine
+
+class BogackiShampine(RungeKutta):
+    """PHaRLAP-like 5(4) coefficients and first derivative error estimate."""
+    stages = (
+        (1/6,),
+        (2/27, 4/27),
+        (.13338192419825073, -.47230320699708456, .7674927113702624),
+        (.22895622895622897, -.36363636363636365, .2937062937062937, .5076405076405076),
+        (.026500355113636364, .23011363636363635, .10772747760052448,
+         .1602190777972028, .225439453125),
+        (.18159821692916506, -.38707982536247293, .41288268560074054,
+         .6409913191253497, -1.0121439383514517, 1.1637515420586695),
+        (.07279265873015874, 0, .28662437773692473, .19513621794871794,
+         .008638392857142857, .3595655806182122, .07724277210884353),
+    )
+    weights = (.07084476451760402, 0, .2956730769230769, .17965747482208388,
+               .029861111111111113, .3462886755067825, .07176240133870539,
+               .005912495780636172)
+
+    def error(self, y, end, h, stages, last):
+        diff = combine((-.00234375, 0, .0103760754048583, -.016490384615384615,
+                        .018984375, -.010526315789473684), stages[:6])
+        diff[:, 9] *= .1
+        return norm(diff)
 
 
 class PharlapLike(Plasma):
@@ -15,12 +39,13 @@ class PharlapLike(Plasma):
 
 class Coleman(PharlapLike):
     def initial(self):
+        # Store only the radial momentum in column 3.
         state, valid = super().initial()
         state[:, 3] = dot(state[:, 3:6], unit(self.start))
         state[:, 4:6] = 0.
         return state, valid
 
-    def flow(self, ids, state, booker=None):
+    def flow(self, ids, state, branch=None):
         # Write the radial and angular velocities in the moving ECEF basis.
         r, q = state[:, :3], state[:, 3]
         radius = norm(r)
@@ -49,7 +74,7 @@ class Coleman(PharlapLike):
 class Haselgrove(PharlapLike):
     residual_scale = 100.
 
-    def flow(self, ids, state, booker=None):
+    def flow(self, ids, state, branch=None):
         r, p = state[:, :3], state[:, 3:6]
         x, y, dx, dy = self.fields(ids, r)
         b = dot(y, y)

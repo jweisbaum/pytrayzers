@@ -1,0 +1,35 @@
+# pytrazers-$entry
+
+Use Python 3.10+ with the pytrazers SDK installed. Run these commands from this directory.
+
+## Check the example
+
+```sh
+python -m pytrazers.check $module.py
+python -m pytrazers.check $module.py --case 2d -v
+```
+
+Try changing `MIRROR_KM` from 250 to 300 in [the solver]($module.py) and rerun the verbose check. Look for the change in `apex` and `range_km`. The checker tests worker compatibility. It does not assess physical accuracy.
+
+## Write your model
+
+Replace `Solver.trace_leg` with your own integration. The example reflects a straight ray from a spherical mirror and ignores frequency, plasma and magnetic effects. $mode_note
+
+* Use `shot.start` in Earth-centered Earth-fixed km and `shot.direction` as a unit vector. Read the current frequency from `batch.mhz` on every call.
+* Use `self.medium.ne(position)` for electron density and `self.medium.field(position)` for the magnetic field. Both methods also have batch versions.
+* Return one `Leg` per launch in input order. Include intermediate vertices for plotted ground returns and keep the apex for compact probes. Trayzers handles further hops and homing.
+
+Keep `Solver.spec` consistent with the geometries and modes your model supports. Add any new dependencies to `pyproject.toml`.
+
+## Run in Trayzers
+
+In **Settings → Python raytracers → Manage**, select this environment's Python interpreter, choose `$module.py` and use the factory `Solver`.
+
+To use the package entry point instead, install the example in the same environment and check the registration.
+
+```sh
+python -m pip install -e .
+python -m pytrazers.check entry:$entry
+```
+
+Use `entry:$entry` as the Trayzers source. Recheck the registration after changing capabilities.

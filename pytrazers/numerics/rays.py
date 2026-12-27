@@ -1,4 +1,4 @@
-"""Batched one-leg integration and events shared by the five examples."""
+"""Batched one-leg integration, turning points and boundary crossings."""
 import numpy as np
 
 from pytrazers import EARTH_KM as R, Leg
@@ -77,10 +77,10 @@ def integrate(model):
     rate = np.zeros_like(state)
     rate[:, :3] = model.direction
     residual = np.zeros(n)
-    booker = np.zeros(n, bool)
+    branch = np.zeros(n, bool)
     ids = np.flatnonzero(stop == "")
     if ids.size:
-        rate[ids], residual[ids], booker[ids] = model.flow(ids, state[ids])
+        rate[ids], residual[ids], branch[ids] = model.flow(ids, state[ids])
         bad = ~np.isfinite(rate).all(axis=1)
         stop[bad] = "numerical"
         rate[bad, :3] = model.direction[bad]
@@ -98,7 +98,7 @@ def integrate(model):
         height = norm(y[:, :3]) - R
         h = np.minimum(step[ids], model.step_limit(height, cap))
         model.singular[ids] = False
-        end, after, error = stepper.trial(ids, y, h[:, None], first, booker[ids])
+        end, after, error = stepper.trial(ids, y, h[:, None], first, branch[ids])
         if model.residual_scale:
             drift = abs(after.residual - residual[ids])
             error = np.maximum(error, drift/model.residual_scale)
@@ -135,7 +135,7 @@ def integrate(model):
         rate[live] = after.rate[accepted]
         if model.residual_scale:
             residual[live] = after.residual[accepted]
-        booker[ids] = np.where(accepted, after.booker, booker[ids])
+        branch[ids] = np.where(accepted, after.branch, branch[ids])
         higher = live[norm(state[live, :3]) > norm(apex[live])]
         apex[higher] = state[higher, :3]
         if batch.paths:

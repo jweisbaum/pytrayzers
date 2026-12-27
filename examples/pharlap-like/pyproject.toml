@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytrazers-pharlap-like"
+version = "0.1.0"
+description = "PHaRLAP-like Coleman and Haselgrove ray tracing"
+requires-python = ">=3.10"
+dependencies = ["pytrazers>=0.1,<0.2", "numpy>=1.24"]
+
+[project.entry-points."pytrazers.raytracers"]
+pharlap-like = "pytrazers_pharlap_like:Solver"
+pharlap-like-3d = "pytrazers_pharlap_like:MagneticSolver"
+
+[tool.setuptools]
+packages = ["pytrazers_pharlap_like"]

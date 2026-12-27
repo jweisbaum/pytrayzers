@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytrazers-$entry"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["pytrazers>=0.1,<0.2"]
+
+[project.entry-points."pytrazers.raytracers"]
+$entry = "${module}:Solver"
+
+[tool.setuptools]
+py-modules = ["$module"]
