@@ -4,7 +4,7 @@ Write an ionospheric raytracer in a Python environment you control and run it in
 
 The SDK runs on Python 3.10+ and uses only the standard library. Trayzers launches your chosen interpreter for each job. Your solver returns one ray leg per launch in a batch. Trayzers supplies the atmosphere, ground data and launch directions, handles further hops and homing, scores arrivals and builds the map rasters.
 
-[Install](#install) · [Create a raytracer](#create-a-new-example) · [Test a solver](#check-a-solver-during-development) · [PHaRLAP and MEX files](#native-pharlap-and-mex-files) · [Connect to Trayzers](#connect-to-trayzers) · [Run the test suite](#verify)
+[Install](#install) · [Create a raytracer](#create-a-new-example) · [Claude Code and Codex](#create-a-raytracer-with-claude-code-or-codex) · [Test a solver](#check-a-solver-during-development) · [PHaRLAP and MEX files](#native-pharlap-and-mex-files) · [Connect to Trayzers](#connect-to-trayzers) · [Run the test suite](#verify)
 
 ## Install
 
@@ -70,6 +70,26 @@ The wizard creates files and runs checks. Installation is optional. Select the g
 .venv/bin/python -m pip install -e examples/sky-path
 .venv/bin/python -m pytrazers.check entry:sky-path
 ```
+
+## Create a raytracer with Claude Code or Codex
+
+Open this checkout after [installing the SDK](#install). Invoke [`create-raytracer`](.claude/skills/create-raytracer/SKILL.md) with the equations or existing code you want to use. For example, try one of these prompts.
+
+**Claude Code**
+
+```text
+/create-raytracer Build Clear Sky, a scalar CPU solver for straight-line vacuum escape in all three geometries. Test the distance to the model ceiling at two elevations.
+```
+
+**Codex**
+
+```text
+$create-raytracer Build a new scalar solver called Gradient RK4 using the equations in examples/hamiltonian. Use fourth-order Runge–Kutta in all three geometries and test convergence as the step size decreases.
+```
+
+The skill uses the wizard, implements the requested model and runs the offline checks. It includes a [2.5D sweep check](.claude/skills/create-raytracer/scripts/check_sweep.py) for several bearings in one batch. Ask for a starter only if you want to keep the wizard's spherical mirror.
+
+Both tools read the same folder. `.agents/skills/create-raytracer` links to `.claude/skills/create-raytracer`. If your checkout lacks symlink support, copy the complete folder into `.agents/skills/` for Codex. To use the skill in another project, copy the folder into that project's `.claude/skills/` or `.agents/skills/` and use a Python environment with the SDK installed.
 
 ## Check a solver during development
 
