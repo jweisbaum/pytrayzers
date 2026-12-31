@@ -4,7 +4,7 @@ Write an ionospheric raytracer in a Python environment you control and run it in
 
 The SDK runs on Python 3.10+ and uses only the standard library. Trayzers launches your chosen interpreter for each job. A solver can return a single leg per launch or propagate several hops in one batch. Trayzers supplies the atmosphere, ground data and launches, checks each bounce, handles homing, scores arrivals and builds map rasters. The SDK works without NumPy or Numba.
 
-[Install](#install) · [Performance and multi-hop tracing](docs/performance.md) · [Create a raytracer](#create-a-new-example) · [Claude Code and Codex](#create-a-raytracer-with-claude-code-or-codex) · [Test a solver](#check-a-solver-during-development) · [PHaRLAP and MEX files](#native-pharlap-and-mex-files) · [Import and export .trz](#import-and-export-trz-files) · [Connect to Trayzers](#connect-to-trayzers) · [Run the test suite](#verify)
+[Install](#install) · [Performance and multi-hop tracing](docs/performance.md) · [Create a raytracer](#create-a-new-example) · [Claude Code and Codex](#create-a-raytracer-with-claude-code-or-codex) · [Test a solver](#check-a-solver-during-development) · [PHaRLAP and MEX files](#native-pharlap-and-mex-files) · [Import and export .trz](#import-and-export-trz-files) · [Plot rays with Matplotlib](#plot-rays-with-matplotlib) · [Connect to Trayzers](#connect-to-trayzers) · [Run the test suite](#verify)
 
 ## Install
 
@@ -223,7 +223,22 @@ Use **Export** in Trayzers to save a completed slice or a 2.5D or 3D map with tr
 
 Trayzers builds with the **Rays only** export option can reopen these maps. Choose **Show** to see the trajectories in **Rays**. Older builds require rasters, so keep the original desktop file if you use one of those builds.
 
-To inspect a small 3D run, start in the repository root.
+### Plot rays with Matplotlib
+
+Open the [example notebook](examples/plot_trz.ipynb) to see the rendered plots without installing anything. It reads [a sample 3D map](tests/data/volume.trz) with `read_trz()` and plots height against ground range. The 7 MHz ray returns to Earth twice. The 14 MHz ray reaches the model ceiling at 1,000 km.
+
+To run the notebook locally, [install pytrazers](#install), then install the optional plotting tools and launch JupyterLab from the repository root.
+
+```sh
+.venv/bin/python -m pip install jupyterlab matplotlib numpy
+.venv/bin/python -m jupyterlab examples/plot_trz.ipynb
+```
+
+Choose **Run → Run All Cells**. To plot the [2.5D sweep](tests/data/sweep.trz), replace `volume.trz` with `sweep.trz` in the first code cell and run all cells again. For your own 2.5D or 3D map, set `source` to the path of a `.trz` file that includes trajectories.
+
+### Read and write rays in Python
+
+To inspect the same 3D run and save a copy of its rays, start in the repository root.
 
 ```python
 from pytrazers import read_trz, write_trz
