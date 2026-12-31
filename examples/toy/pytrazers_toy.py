@@ -19,6 +19,10 @@ class Solver:
     def prepare(self, run):
         self.top = run.medium.top_km
 
+    def trace_paths(self, batch):
+        from pytrazers import trace_hops
+        return trace_hops(self.trace, batch)
+
     def trace(self, batch):
         for shot in batch.launches:
             start, direction = shot.start, shot.direction

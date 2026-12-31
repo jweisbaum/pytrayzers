@@ -1,4 +1,4 @@
 interface:
   display_name: "Create a Trayzers Raytracer"
-  short_description: "Build and test a Python raytracer for Trayzers"
+  short_description: "Build, profile and test a Python raytracer for Trayzers"
   default_prompt: "Use $create-raytracer to build and test a new Python ionospheric raytracer for Trayzers."

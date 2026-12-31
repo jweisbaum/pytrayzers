@@ -5,7 +5,9 @@ Use Python 3.10+ with the pytrazers SDK installed. Run these commands from this 
 ## Check the example
 
 ```sh
-python -m pytrazers.check $module.py
+python -m pytrazers.check $module.py$hops --profile
+python -m pytrazers.check $module.py$hops --case sweep
+python -m pytrazers.check $module.py --protocol 1
 python -m pytrazers.check $module.py --case 2d -v
 ```
 
@@ -17,13 +19,15 @@ Replace `Solver.trace_leg` with your own integration. The example reflects a str
 
 * Use `shot.start` in Earth-centered Earth-fixed km and `shot.direction` as a unit vector. Read the current frequency from `batch.mhz` on every call.
 * Use `self.medium.ne(position)` for electron density and `self.medium.field(position)` for the magnetic field. Both methods also have batch versions.
-* Return one `Leg` per launch in input order. Include intermediate vertices for plotted ground returns and keep the apex for compact probes. Trayzers handles further hops and homing.
+* Return one `Leg` per launch in input order. Include intermediate vertices for plotted ground returns and keep the apex for compact probes. $multi_note Trayzers scores accepted hits and owns homing.
+
+The requested local fields are `$shared`. Use `ne_batch` and `field_batch` for groups of points. The worker falls back to host queries for unavailable grids. The magnetic grid interpolates a sampled field and can change O/X trajectories. Leave it out for direct host evaluation. The starter mirror itself needs no samples.
 
 Keep `Solver.spec` consistent with the geometries and modes your model supports. Add any new dependencies to `pyproject.toml`.
 
 ## Run in Trayzers
 
-In **Settings → Python raytracers → Manage**, select this environment's Python interpreter, choose `$module.py` and use the factory `Solver`.
+In **Library → Python Raytracers → Add Python raytracer**, select this environment's Python interpreter, choose `$module.py` and use the factory `Solver`. Choose **Trust, check and save** and enable the solver.
 
 To use the package entry point instead, install the example in the same environment and check the registration.
 

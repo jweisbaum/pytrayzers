@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytrazers-numba"
+version = "0.1.0"
+readme = "README.md"
+license-files = ["LICENSE-IONOTRACE"]
+requires-python = ">=3.10"
+dependencies = ["pytrazers>=0.1.1,<0.2", "pytrazers-hamiltonian", "pytrazers-ionotrace", "numba>=0.60", "numpy>=1.24"]
+
+[project.entry-points."pytrazers.raytracers"]
+hamiltonian-numba = "pytrazers_numba:Hamiltonian"
+ionotrace-numba = "pytrazers_numba:IonoTrace"
+
+[tool.setuptools]
+packages = ["pytrazers_numba"]

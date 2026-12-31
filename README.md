@@ -2,9 +2,9 @@
 
 Write an ionospheric raytracer in a Python environment you control and run it in [Trayzers](https://github.com/jweisbaum/trayzers). The repository is named **pytrayzers**. The package, import and worker are **pytrazers**.
 
-The SDK runs on Python 3.10+ and uses only the standard library. Trayzers launches your chosen interpreter for each job. Your solver returns one ray leg per launch in a batch. Trayzers supplies the atmosphere, ground data and launch directions, handles further hops and homing, scores arrivals and builds the map rasters.
+The SDK runs on Python 3.10+ and uses only the standard library. Trayzers launches your chosen interpreter for each job. A solver can return a single leg per launch or propagate several hops in one batch. Trayzers supplies the atmosphere, ground data and launches, checks each bounce, handles homing, scores arrivals and builds map rasters. The SDK works without NumPy or Numba.
 
-[Install](#install) · [Create a raytracer](#create-a-new-example) · [Claude Code and Codex](#create-a-raytracer-with-claude-code-or-codex) · [Test a solver](#check-a-solver-during-development) · [PHaRLAP and MEX files](#native-pharlap-and-mex-files) · [Connect to Trayzers](#connect-to-trayzers) · [Run the test suite](#verify)
+[Install](#install) · [Performance and multi-hop tracing](docs/performance.md) · [Create a raytracer](#create-a-new-example) · [Claude Code and Codex](#create-a-raytracer-with-claude-code-or-codex) · [Test a solver](#check-a-solver-during-development) · [PHaRLAP and MEX files](#native-pharlap-and-mex-files) · [Import and export .trz](#import-and-export-trz-files) · [Connect to Trayzers](#connect-to-trayzers) · [Run the test suite](#verify)
 
 ## Install
 
@@ -40,6 +40,28 @@ Each example is an independent package. Install just the ones you need. The five
 
 In sections and sweeps Snell assumes a horizontally uniform profile above each launch. In volumes it samples the local refractive-index gradient at each step. The scalar Hamiltonian example uses a fixed step and finite differences. It interpolates crossings at both ground and the model ceiling. Both solvers omit magnetic splitting and keep the apex when reducing plotted paths to 1,024 vertices.
 
+## Speed up a solver
+
+The [performance guide](docs/performance.md) shows how to profile field queries, add multi-hop propagation, use read-only atmospheric grids, and test protocol 1 compatibility. These options work independently. The checker and SDK need only the standard library.
+
+For a quick three-hop sweep, install Snell and check it from the repository root.
+
+```sh
+.venv/bin/python -m pip install -e . -e examples/snell
+.venv/bin/python -m pytrazers.check entry:snell --case sweep --hops 3 --profile
+.venv/bin/python examples/fan.py snell --geometry sweep --hops 3 --map-trz sweep.trz
+```
+
+The [optional Numba examples](examples/numba/README.md) add two CPU entries. Install the local reference packages in the same command.
+
+```sh
+.venv/bin/python -m pip install --only-binary=numba,llvmlite,numpy -e . -e examples/hamiltonian -e examples/ionotrace -e examples/numba
+.venv/bin/python -m pytrazers.check entry:hamiltonian-numba --case 3d --hops 3 --profile
+.venv/bin/python -m pytrazers.check entry:ionotrace-numba --case sweep --hops 2 --profile
+```
+
+Use `entry:hamiltonian-numba` for compiled scalar integration and density interpolation. Use `entry:ionotrace-numba` for compiled O/X derivatives, density and approximate magnetic interpolation with NumPy step control. The first run includes JIT compilation. Compare both warm and cold runs against their reference entries in **Benchmark**. The analytic standalone fan has no mapped grids, so these entries use their reference equations there.
+
 ## Create a new example
 
 From the repository root, run the guided setup with the interpreter you plan to use in Trayzers.
@@ -48,7 +70,7 @@ From the repository root, run the guided setup with the interpreter you plan to 
 .venv/bin/python -m pytrazers.new
 ```
 
-Enter a display name such as **Sky Path**. Press Enter to accept the suggested short name `sky-path`, scalar propagation and the `examples` parent directory. Review the file list and confirm. The command leaves existing directories untouched and runs all four compatibility checks on the new file.
+Enter a display name such as **Sky Path**. Press Enter to accept the suggested short name `sky-path`, scalar propagation and the `examples` parent directory. Review the file list and confirm. The command leaves existing directories untouched and runs the four standard checks and a 2.5D sweep on the new file.
 
 | Generated file | What to edit |
 | --- | --- |
@@ -62,6 +84,12 @@ For a scripted setup, supply a short name to skip prompts. Start with a lowercas
 
 ```sh
 .venv/bin/python -m pytrazers.new sky-pair --name "Sky Pair" --modes ox --output examples
+```
+
+To generate a multi-hop solver with local density lookups, use the following command. Pass `--shared-fields ne,field` only when interpolated magnetic vectors are acceptable. The default starter keeps host lookups and the one-leg interface.
+
+```sh
+.venv/bin/python -m pytrazers.new sky-fast --multi-hop --shared-fields ne
 ```
 
 The wizard creates files and runs checks. Installation is optional. Select the generated file directly in Trayzers with factory `Solver`, or install and test the entry point for the guided example.
@@ -114,7 +142,9 @@ The default local factory is `Solver`. Use `--factory` for a different class or 
 | `homing` | Three compact elevation probes for a 1,000 km link at 10 MHz, then one replay with paths requested |
 | `range` | The same link at 8, 10 and 12 MHz in a single worker session |
 
-Each case starts a fresh SDK worker with a synthetic atmosphere, magnetic field and soil. The checker validates registration, backend reporting, one `Leg` per launch, field types, path vertices and the binary records Trayzers reads. Paired solvers receive O and X for each initial direction. The 3D replay can detect misplaced results when the same records recur. Identical records cannot be distinguished.
+Use `--case sweep` for an additional 2.5D test with oblique bearings and both compact and plotted rays. Use `--hops 3` to exercise a solver's `trace_paths` method and `--protocol 1` separately to test the original interface. Add `--profile` for elapsed times and local and remote sample counts.
+
+Each case starts a fresh SDK worker with a synthetic atmosphere, magnetic field and soil. The checker validates registration, backend reporting, each returned `Leg`, field types, path vertices and the binary records Trayzers reads. Paired solvers receive O and X for each initial direction. The 3D replay can detect misplaced results when the same records recur. Identical records cannot be distinguished.
 
 Trayzers owns the homing search. The checker exercises its Python call pattern and replays the nearest ground return, or the first probe if none returns. **Any valid stop can pass.** A pass says nothing about numerical accuracy, coverage or whether the receiver was reached.
 
@@ -185,13 +215,91 @@ Trayzers fixes the mode set at registration, so PHaRLAP-like has separate scalar
 
 Each package defines its own equations and selects an integration method. The SDK's optional `pytrazers.numerics` module provides [field sampling](pytrazers/numerics/plasma.py) and [integration routines](pytrazers/numerics/steps.py) that advance live rays in batches with independent step sizes. [Event handling](pytrazers/numerics/rays.py) interpolates turns and boundary crossings, including when path storage is off. NumPy keeps the work on the CPU alongside the worker's synchronous field queries. The active batch can change size at every step. No JAX installation or GPU is required.
 
-These are educational implementations. Protocol 1 supplies no collision profile, so the examples use collisionless propagation and leave absorption and reflections to Trayzers. O/X modes continue independently, including at AU-Ray ground bounces. The step controllers, sample spacing and path thinning can differ from the Rust implementations. Check convergence before relying on predictions. Upstream credits are in the [PyRayHF](examples/pyrayhf/LICENSE-PYRAYHF) and [IonoTrace](examples/ionotrace/LICENSE-IONOTRACE) notices.
+These are educational implementations. The SDK supplies no collision profile, so the examples use collisionless propagation and leave absorption and reflections to Trayzers. O/X modes continue independently, including at AU-Ray ground bounces. The step controllers, sample spacing and path thinning can differ from the Rust implementations. Check convergence before relying on predictions. Upstream credits are in the [PyRayHF](examples/pyrayhf/LICENSE-PYRAYHF) and [IonoTrace](examples/ionotrace/LICENSE-IONOTRACE) notices.
+
+## Import and export .trz files
+
+Use **Export** in Trayzers to save a completed slice or a 2.5D or 3D map with trajectories. Pytrazers imports the rays, their metrics and source information, and available ionosphere samples. It discards raster grids and rejects raster-only files.
+
+Trayzers builds with the **Rays only** export option can reopen these maps. Choose **Show** to see the trajectories in **Rays**. Older builds require rasters, so keep the original desktop file if you use one of those builds.
+
+To inspect a small 3D run, start in the repository root.
+
+```python
+from pytrazers import read_trz, write_trz
+
+result = read_trz("tests/data/volume.trz")
+run, utc = result["Map"]
+print(run["settings"]["geometry"], run["center"], utc)
+for stream in run["paths"]:
+    print(stream["method"], stream["mhz"], "MHz", len(stream["legs"]), "legs")
+    for leg in stream["legs"]:
+        if leg["count"]:
+            apex = leg["points"][leg["peak"]]
+            print(leg["launch"], leg["mode"], leg["stop"], apex)
+print(write_trz("rays.trz", result))
+```
+
+Both functions accept strings and `Path` objects. Existing files stay intact. The writer returns the actual path, adding a suffix such as `-2` when needed.
+
+* `result["Slice"]` holds the section, options, layers and failures. Each layer keeps its rays, visibility, color and optional homing range report. Ray points give `distance_km`, `height_km` and `cross_km` in the plotted slice.
+* `result["Map"]` holds the ray run and its timestamp string. Keep station coordinates as decimal strings and external solver IDs as integers.
+
+### Full rays in 2.5D and 3D maps
+
+Both `Sweep` (2.5D) and `Volume` (3D) use `run["paths"]`. Each entry holds one `method`, one carrier frequency in `mhz` and an ordered list of `legs`. Each leg has the following fields.
+
+* `points` holds full-precision ECEF `[x, y, z]` triples in km. `count` is the number of points. `peak` is the zero-based index of the highest point, or 0 for an empty leg. Update these fields if you edit the path.
+* `launch` identifies a launch within the stream. `parent` is either `None` or the zero-based index of an earlier leg of the same launch. Follow parent links to recover a multi-hop path. Branches can share a parent.
+* `source` distinguishes fan launches, homed paths and lower or upper diffraction paths. `mode`, `stop` and `metrics` retain polarization, termination reason, launch angles, hop and available link measurements. Check `metrics.get("unreported_mode", False)` before interpreting the mode of an exit leg.
+
+For large maps, use `read_trz(path, lazy=True)` to keep point sequences in a read-only file mapping. The SDK still checks every stream and coordinate. Keep the source file unchanged while using these sequences. You can pass the result directly to `write_trz`. The default reader returns editable lists.
+
+### Ionosphere samples
+
+A slice ray or map leg can carry an optional `ionosphere` dictionary. Its `ne_m3` array holds electron density in electrons/m³ and `field_t` holds ECEF magnetic field vectors in tesla. Each available array has one entry per point in the same order. A missing sample is `None`. Keep these arrays aligned if you edit the points.
+
+Desktop runs include ray metrics and source references. Trayzers can preserve samples from imported rays when you re-export them. Pytrazers leaves unavailable channels absent. When you have the original medium, use its batch lookups to attach the available channels.
+
+```python
+from pytrazers import sample_ionosphere
+
+# Inside a solver with access to the original medium and ECEF vertices
+samples = sample_ionosphere(medium, leg["points"])
+if samples:
+    leg["ionosphere"] = samples
+```
+
+For a slice, sample the ECEF vertices before projecting them into slice coordinates. The [fan example](examples/fan.py) shows both cases.
+
+Geographic exports keep the version 2 binary trajectory streams and checksums. The pytrazers gzip header uses `method_ids` to identify the streams and optional `path_samples` indexed by stream and leg. Its 512 MiB uncompressed limit includes the samples. The binary coordinates can be larger. Lazy mode applies to coordinates only.
+
+### JSON conversion and standalone examples
+
+The command line includes every leg, point and available sample in the JSON file. Omit the destination to change just the extension. Expanded JSON can be much larger than the binary file.
+
+```sh
+.venv/bin/python -m pytrazers.trz import tests/data/sweep.trz sweep.json
+.venv/bin/python -m pytrazers.trz export sweep.json edited.trz
+```
+
+To create new files from Python, try the [fan example](examples/fan.py) with the toy solver installed.
+
+```sh
+.venv/bin/python examples/fan.py toy --trz fan.trz
+.venv/bin/python examples/fan.py toy --geometry sweep --map-trz sweep.trz
+.venv/bin/python examples/fan.py toy --geometry volume --map-trz volume.trz
+```
+
+The `--trz` option projects four eastbound launches onto a slice. The `--map-trz` option traces 12 bearings and six elevations per mode. Set `--hops` to include subsequent legs, with parent indices and cumulative arrival metrics in maps. Both save the example's synthetic Chapman electron density and magnetic field at each retained point, including escapes.
+
+The files include station locations and omit solver code and the underlying atmosphere. Invalid runs raise `ValueError`. File system errors raise `OSError`.
 
 ## Connect to Trayzers
 
-1. In Trayzers, open **Settings → Python raytracers → Manage**. Choose the environment's exact Python executable. Selecting the virtual environment's executable preserves its packages.
-2. Choose a local solver file and its factory name, or enter one of the entry point names above. Assign a recognizable label. **Trust, check and save** runs local code with your user permissions. Only use environments and solvers you trust.
-3. Choose the label in a raytrace or coverage map, or in **Library → Benchmark**. Select **Great-circle only** for a section-only solver. Either and non-great-circle slices need volume support.
+1. In Trayzers, open **Library → Python Raytracers → Add Python raytracer**. Choose the environment's exact Python executable. Selecting the virtual environment's executable preserves its packages.
+2. Choose a local solver file and its factory name, or enter one of the entry point names above. Give it a recognizable **Name**. **Trust, check and save** runs local code with your user permissions. Only use environments and solvers you trust.
+3. Enable the saved solver in the Library. Select it in **Raytracing**, **Live Verify** or **Benchmark**. Select **Great-circle only** for a section-only solver. Other slice policies need volume support.
 4. Edit your file and start a new job. Each run launches a fresh process. After changing the solver's capabilities, check the registration again.
 
 ## Implement a solver
@@ -222,6 +330,12 @@ The factory takes no arguments. The worker imports it and reads its spec during 
 * Optional `absorption_db` replaces the default empirical absorption for that leg. Leave ground loss to Trayzers. It applies soil-dependent loss once per intermediate reflection. A ray that ducts before returning to ground is still one leg.
 * The default backend is CPU. GPU-capable solvers declare `backends=("cpu", "gpu")`, honor the requested policy (`auto`, `cpu` or `gpu`), synchronize device work before returning and set `self.used_backend` to the backend actually used for each batch. Device use is self-reported.
 
+### Optional protocol 2 hooks
+
+Keep `trace(batch)` for one-leg requests. Implement `trace_paths(batch)` to return a nonempty sequence of legs for every launch. Reuse the existing solver with `return trace_hops(self.trace, batch)` after importing `trace_hops` from pytrazers. The helper respects `batch.max_hops`, preserves O/X modes and stops at non-ground exits. Trayzers retains the final decision on each bounce and applies losses.
+
+Set `shared_fields=("ne",)` on `SolverSpec` to request local density. Add `"field"` for an approximate magnetic grid. Use the same batch methods below. The [grid and protocol reference](docs/performance.md) describes interpolation, fallbacks and how to compile a sampling kernel.
+
 ### Field and soil lookups
 
 ```python
@@ -232,7 +346,7 @@ print(soil.conductivity_s_m, soil.relative_permittivity, soil.source)
 coast = run.medium.ground_batch([40.0, 0.0], [-96.0, -30.0])
 ```
 
-The scalar methods are `ne(position)`, `field(position)` and `ground_at(lat, lon)`. Query vectors in batches to reduce round trips. These synchronous calls use the original Rust field evaluators through shared buffers. Make calls from the worker's calling thread. Copy the samples before distributing calculations to additional processes. Missing density is NaN.
+The scalar methods are `ne(position)`, `field(position)` and `ground_at(lat, lon)`. Query vectors in batches to reduce round trips. Channels without a local grid use synchronous Rust field queries through shared buffers. Make calls from the worker's calling thread. Copy the samples before distributing calculations to additional processes. Missing density is NaN.
 
 ### Package an implementation
 
@@ -258,12 +372,12 @@ Use [`pytrazers.check`](#check-a-solver-during-development) for a single solver.
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Optional example tests skip missing packages. To include every example, install all nine packages and rerun the suite. For native PHaRLAP coverage, also complete the [local build](#native-pharlap-and-mex-files).
+Optional example tests skip missing packages. To include every example, install all ten packages and rerun the suite. For native PHaRLAP coverage, also complete the [local build](#native-pharlap-and-mex-files).
 
 ```sh
 .venv/bin/python -m pip install -e examples/toy -e examples/snell -e examples/hamiltonian \
     -e examples/pharlap-like -e examples/pyrayhf -e examples/au-ray \
-    -e examples/ionort -e examples/ionotrace -e examples/pharlap-matlab
+    -e examples/ionort -e examples/ionotrace -e examples/pharlap-matlab -e examples/numba
 .venv/bin/python -m unittest discover -s tests -v
 ```
 

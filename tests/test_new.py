@@ -60,6 +60,18 @@ class NewExample(unittest.TestCase):
         self.assertEqual(solver.spec.modes, ("O", "X"))
         self.assertEqual(solver.spec.id, "org.pytrazers.test-ray")
 
+    def test_multi_hop_and_local_fields(self):
+        output = self.run_new("fast-ray", "--multi-hop", "--shared-fields", "ne,field",
+                              "--modes", "ox")
+        self.assertIn("Protocol 2", output)
+        self.assertIn("PASS sweep", output)
+        self.assertIn("Library → Python Raytracers", output)
+        project = self.root / "examples/fast-ray"
+        solver = run_path(str(project/"pytrazers_fast_ray.py"))["Solver"]()
+        self.assertEqual(solver.spec.shared_fields, ("ne", "field"))
+        self.assertTrue(callable(solver.trace_paths))
+        self.assertIn("--hops 3", (project/"README.md").read_text(encoding="utf-8"))
+
     def test_invalid_answers_retry_and_cancel_before_writing(self):
         output = self.run_new(answers="\nSky Path\n../bad\nsky\nunknown\nO/X\n\nn\n")
         self.assertIn("Enter a display name", output)

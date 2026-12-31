@@ -132,10 +132,9 @@ At the default 10 MHz, the 20° launch should return at about 1,180 km
 for scalar propagation, 1,182 km for O and 1,177 km for X. The 60° launch
 escapes. Try `--geometry sweep` to exercise the 2.5D path.
 
-In **Settings → Python raytracers → Manage**, select the same interpreter
+In **Library → Python Raytracers → Add Python raytracer**, select the same interpreter
 and enter one of the two sources above. **Trust, check and save** each
-registration, including existing ones, then select it in **Library →
-Benchmark** with **CPU** or **Auto**. Both 3D map benchmarks use volumes.
+registration, enable it and then select it in **Benchmark** with **CPU** or **Auto**. Both 3D map benchmarks use volumes.
 For ray fan, homing and homing ranges, **Great-circle only** requests a
 section and **Either** allows lateral bending.
 
@@ -161,7 +160,7 @@ arrival direction onto the launch plane after integration. This approximation
 retains the native heights and path delays. Use a volume to preserve
 cross-plane displacement.
 
-Each call requests one hop. Trayzers handles reflections, absorption and
+This adapter keeps the one-leg interface and its own resampling scheme. Each call requests one hop. Trayzers handles reflections, absorption and
 ground loss. The grid is static, with zero collision frequency and no
 irregularities. A zero magnetic field gives scalar propagation.
 

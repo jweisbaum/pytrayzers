@@ -1,7 +1,7 @@
 """Example raytracer with a spherical mirror. All positions are ECEF km."""
 from math import acos, hypot, sqrt
 
-from pytrazers import EARTH_KM, Batch, Launch, Leg, SolverSpec
+from pytrazers import EARTH_KM, Batch, Launch, Leg, SolverSpec$import_hops
 
 MIRROR_KM = 250.0
 
@@ -13,6 +13,7 @@ class Solver:
         version="0.1.0",
         geometries=("section", "sweep", "volume"),
         modes=$modes,
+        shared_fields=$shared,
     )
 
     def prepare(self, run):
@@ -20,7 +21,7 @@ class Solver:
         self.medium = run.medium
         self.geometry = run.geometry
 
-    def trace(self, batch: Batch):
+${multi_method}    def trace(self, batch: Batch):
         # Return exactly one Leg for each launch, preserving input order.
         for shot in batch.launches:
             yield self.trace_leg(shot, batch)

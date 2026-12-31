@@ -1,4 +1,4 @@
-"""Development checks for protocol 1, matching Trayzers' python/worker.rs."""
+"""Development checks for protocols 1 and 2, matching Trayzers' python/worker.rs."""
 from copy import copy
 from itertools import islice
 from math import hypot, isfinite
@@ -18,6 +18,10 @@ def check_spec(spec):
         values = spec.get(key)
         if not isinstance(values, list) or not values or any(v not in choices for v in values):
             raise ValueError(f"spec.{key}: expected a nonempty list drawn from {choices}, got {values!r}")
+    fields = spec.get("shared_fields", [])
+    if (not isinstance(fields, list) or any(k not in ("ne", "field") for k in fields)
+            or len(fields) != len(set(fields))):
+        raise ValueError("spec.shared_fields: expected unique entries from ne and field")
     if spec.get("modes") not in (["scalar"], ["O", "X"], ["X", "O"]):
         raise ValueError(f"spec.modes: expected scalar or paired O and X, got {spec.get('modes')!r}")
 

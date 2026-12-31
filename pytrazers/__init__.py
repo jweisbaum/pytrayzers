@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 from typing import Iterable
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 EARTH_KM = 6371.0088
 Vector = tuple[float, float, float]
 
@@ -15,6 +15,7 @@ class SolverSpec:
     geometries: tuple[str, ...] = ("section",)
     modes: tuple[str, ...] = ("scalar",)
     backends: tuple[str, ...] = ("cpu",)
+    shared_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class Batch:
     step_km: float
     tolerance: float
     paths: bool
+    max_hops: int = 1  # Absolute last hop requested in this batch.
 
 
 @dataclass
@@ -55,3 +57,8 @@ class Leg:
     apex: Vector | None = None
     absorption_db: float | None = None
     spreading_km: float | None = None
+
+
+from ._trz import read_trz, sample_ionosphere, write_trz
+
+from .hops import reflected, trace_hops

@@ -14,6 +14,10 @@ class Solver:
         self.medium = run.medium
         self.spatial = run.geometry == "volume"
 
+    def trace_paths(self, batch):
+        from pytrazers import trace_hops
+        return trace_hops(self.trace, batch)
+
     def trace(self, batch):
         if not batch.launches:
             return []

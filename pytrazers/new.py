@@ -49,6 +49,7 @@ def configure(args):
 
     print("Create a Trayzers raytracer with a working 250 km mirror example.")
     print("Press Enter for a bracketed default. Ctrl+C cancels.")
+    print("Optional flags include --multi-hop and --shared-fields ne (see --help).")
     name = display_name(args.name) if args.name is not None else ask("Display name in Trayzers?", display_name)
     suggestion = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     if not suggestion or not suggestion[0].isalpha():
@@ -59,9 +60,16 @@ def configure(args):
     return entry, name, modes, parent
 
 
-def render(entry, name, modes, module):
+def render(entry, name, modes, module, multi=False, fields=()):
     templates = files("pytrazers").joinpath("templates")
     values = dict(entry=entry, module=module, display=repr(name),
+                  shared=repr(tuple(fields)),
+                  import_hops=", trace_hops" if multi else "",
+                  multi_method=("    def trace_paths(self, batch: Batch):\n"
+                                "        return trace_hops(self.trace, batch)\n\n" if multi else ""),
+                  hops=" --hops 3" if multi else "",
+                  multi_note=("The worker can call `trace_paths` for several hops. The helper reflects only ground arrivals."
+                              if multi else "This starter leaves later hops to Trayzers. Add `trace_paths` to opt in."),
                   modes='("O", "X")' if modes == "ox" else '("scalar",)',
                   mode_note=("The starter traces O and X identically. Use `shot.mode` to distinguish them."
                              if modes == "ox" else "The starter declares scalar propagation."))
@@ -97,6 +105,9 @@ def main():
     parser.add_argument("--name", help="display name in Trayzers")
     parser.add_argument("--modes", choices=("scalar", "ox"), help="propagation modes (default: scalar)")
     parser.add_argument("--output", type=Path, help="parent directory (default: examples)")
+    parser.add_argument("--multi-hop", action="store_true", help="include batched trace_paths and check three hops")
+    parser.add_argument("--shared-fields", choices=("ne", "field", "ne,field"),
+                        help="request local density or approximate magnetic interpolation on protocol 2")
     args = parser.parse_args()
     try:
         entry, name, modes, parent = configure(args)
@@ -105,7 +116,8 @@ def main():
         solver = target / (module + ".py")
         if target.exists() or target.is_symlink():
             raise FileExistsError(f"{target} already exists. Choose another short name or parent directory.")
-        contents = dict(render(entry, name, modes, module))
+        fields = tuple(args.shared_fields.split(",")) if args.shared_fields else ()
+        contents = dict(render(entry, name, modes, module, args.multi_hop, fields))
         print(f"\n{name}  ·  entry:{entry}  ·  {modes}  ·  2D, 2.5D and 3D")
         for filename in contents:
             print(f"  {target / filename}")
@@ -122,14 +134,20 @@ def main():
         parser.error(str(exc))
 
     print("\nRunning compatibility checks...", flush=True)
-    result = subprocess.run([sys.executable, "-m", "pytrazers.check", str(solver.absolute())])
+    options = ["--hops", "3"] if args.multi_hop else []
+    check = [sys.executable, "-m", "pytrazers.check", str(solver.absolute())]
+    result = subprocess.run(check + options + ["--profile"])
+    if not result.returncode:
+        result = subprocess.run(check + options + ["--case", "sweep"])
+    if not result.returncode and (options or fields):
+        result = subprocess.run(check + ["--protocol", "1", "--case", "2d"])
     if result.returncode:
         print(f"Files saved in {target}. Rerun with diagnostics.", file=sys.stderr)
-        print(command("-m", "pytrazers.check", solver, "-v"), file=sys.stderr)
+        print(command("-m", "pytrazers.check", solver, *options, "-v"), file=sys.stderr)
         return 1
     print(f"\nEdit Solver.trace_leg in {solver}. Then rerun")
-    print("  " + command("-m", "pytrazers.check", solver, "-v"))
-    print(f"\nIn Trayzers, select {sys.executable} and the solver file with factory Solver.")
+    print("  " + command("-m", "pytrazers.check", solver, *options, "-v"))
+    print(f"\nIn Library → Python Raytracers → Add Python raytracer, use\n  Python path  {sys.executable}\n  Solver file  {solver.absolute()}\n  Class Name   Solver")
     print(f"To use entry:{entry} instead, install the example in this environment.")
     print("  " + command("-m", "pip", "install", "-e", target))
     return 0

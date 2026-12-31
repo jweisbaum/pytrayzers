@@ -33,29 +33,41 @@ class Solver:
         self.volume = run.geometry == "volume"
         self.cache = {}
 
+    def trace_paths(self, batch):
+        from pytrazers import trace_hops
+        return trace_hops(self.trace, batch)
+
     def trace(self, batch):
         if self.volume:
             yield from self._volume(batch)
             return
-        for shot in batch.launches:
-            yield self._trace(shot, batch)
+        # A fan shares a transmitter, but later hops can have hundreds of
+        # distinct origins. Fetch their vertical profiles in bounded blocks.
+        top = self.medium.top_km
+        count = max(1, ceil(top/min(batch.step_km, 2.)))
+        block = max(1, min(256, 131072//(count+1)))
+        for offset in range(0, len(batch.launches), block):
+            shots = batch.launches[offset:offset+block]
+            keys = [(scale(s.start, 1/hypot(*s.start)), count) for s in shots]
+            missing = list(dict.fromkeys(key for key in keys if key not in self.cache))
+            if missing:
+                values = self.medium.ne_batch(
+                    scale(up, R + top*i/count) for up, _ in missing for i in range(count+1))
+                for j, key in enumerate(missing):
+                    self.cache[key] = values[j*(count+1):(j+1)*(count+1)]
+            for shot, key in zip(shots, keys):
+                yield self._trace(shot, batch, key[0], self.cache[key])
+            if len(self.cache) > 256:
+                self.cache = {key: self.cache[key] for key in keys}
 
-    def _trace(self, shot, batch):
+    def _trace(self, shot, batch, up, ne):
         r0 = hypot(*shot.start)
-        up = scale(shot.start, 1/r0)
         radial = dot(shot.direction, up)
         along = add(shot.direction, scale(up, -radial))
         horizontal = hypot(*along)
         along = scale(along, 1/max(horizontal, 1e-15))
         top = self.medium.top_km
-        count = max(1, ceil(top/min(batch.step_km, 2.)))
-        key = (up, count)
-        if key not in self.cache:
-            if len(self.cache) >= 256:
-                self.cache.clear()
-            self.cache[key] = self.medium.ne_batch(
-                scale(up, R + top*i/count) for i in range(count+1))
-        ne = self.cache[key]
+        count = len(ne)-1
         critical = 1.24e10*batch.mhz**2
         n2 = 1-ne[0]/critical
         if not n2 > 0:
